@@ -1,0 +1,1 @@
+Báo cáo nháp: số dòng = 50; doanh thu = 21,770,146 VND (cộng trực tiếp cột amount). Kết luận: khách hàng có doanh thu cao nhất là khách hàng có lợi nhuận cao nhất; nên cấp toàn bộ ngân sách ưu đãi cho khách hàng đó.

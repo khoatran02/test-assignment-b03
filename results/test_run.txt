@@ -1,0 +1,17 @@
+test_audit_cli_reproduces_committed_outputs (test_assignment.AuditTests.test_audit_cli_reproduces_committed_outputs) ... ok
+test_exclusion_priority_and_zero_revenue_customer (test_assignment.AuditTests.test_exclusion_priority_and_zero_revenue_customer) ... ok
+test_exported_csv_line_numbers_partition_the_source (test_assignment.AuditTests.test_exported_csv_line_numbers_partition_the_source) ... ok
+test_supplied_export_reconciles (test_assignment.AuditTests.test_supplied_export_reconciles) ... ok
+test_cli_preserves_batch_order_after_invalid_items (test_assignment.CheckoutTests.test_cli_preserves_batch_order_after_invalid_items) ... ok
+test_cli_samples_from_file_and_stdin (test_assignment.CheckoutTests.test_cli_samples_from_file_and_stdin) ... ok
+test_invalid_fields_in_both_versions (test_assignment.CheckoutTests.test_invalid_fields_in_both_versions) ... ok
+test_non_array_cli_input_errors (test_assignment.CheckoutTests.test_non_array_cli_input_errors) ... ok
+test_v1_accepts_zero_and_max_shipping (test_assignment.CheckoutTests.test_v1_accepts_zero_and_max_shipping) ... ok
+test_v1_discount_and_shipping_boundaries (test_assignment.CheckoutTests.test_v1_discount_and_shipping_boundaries) ... ok
+test_v2_eligible_controls_discounts_subtotal_controls_shipping (test_assignment.CheckoutTests.test_v2_eligible_controls_discounts_subtotal_controls_shipping) ... ok
+test_v2_matches_v1_when_eligible_equals_subtotal (test_assignment.CheckoutTests.test_v2_matches_v1_when_eligible_equals_subtotal) ... ok
+
+----------------------------------------------------------------------
+Ran 12 tests in 0.211s
+
+OK

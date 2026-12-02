@@ -1,0 +1,23 @@
+[
+  {
+    "subtotal": 0,
+    "shipping": 30000,
+    "voucher": false,
+    "eligible": 0,
+    "id": "S1"
+  },
+  {
+    "subtotal": 0,
+    "shipping": 30000,
+    "voucher": true,
+    "eligible": 0,
+    "id": "S2"
+  },
+  {
+    "subtotal": 1,
+    "shipping": 30000,
+    "voucher": false,
+    "eligible": 1,
+    "id": "S3"
+  }
+]
