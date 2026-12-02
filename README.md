@@ -23,7 +23,22 @@ The audit writes [clean.csv](clean.csv), [excluded.csv](excluded.csv), and [summ
 
 The [draft report](input/report.txt) counted 50 data rows and summed the `amount` column to 21,770,146. The count describes the raw export. The sum combines duplicate and non-completed orders, a negative amount, and values in multiple currencies. It therefore needs to be recalculated from the eligible rows in VND.
 
-[`audit_orders.py`](audit_orders.py) reads the CSV in source order, with the header on line 1. It remembers each order ID as soon as it appears, including IDs whose first row fails another check. For each row, the audit uses the first applicable outcome in this order.
+[`audit_orders.py`](audit_orders.py) reads the CSV in source order, with the header on line 1. It remembers each order ID as soon as it appears, including IDs whose first row fails another check. For each row, the audit uses the first applicable outcome. The table below gives the exact order of the checks.
+
+```mermaid
+flowchart TD
+    source["orders.csv"] --> row["Read next row in source order"]
+    row --> duplicate{"Order ID already seen?"}
+    duplicate -->|"Yes, DUPLICATE"| reject["Record line, order ID, and reason"]
+    duplicate -->|No| reserve["Reserve first occurrence of order ID"]
+    reserve --> checks{"Does the row pass the checks below?"}
+    checks -->|"No, first failing rule"| reject
+    reject --> excluded["excluded.csv"]
+    checks -->|Yes| convert["Convert accepted amount to VND"]
+    convert --> clean["clean.csv"]
+    convert --> aggregate["Count orders and sum revenue by customer"]
+    aggregate --> summary["summary.json"]
+```
 
 | Priority | Condition | Reason | Rows |
 | ---: | --- | --- | ---: |
@@ -113,7 +128,26 @@ PY
 
 ### Problem and approach
 
-The supplied starter applied a blanket discount to subtotal plus shipping. V1 calculates each discount on `subtotal`, validates each order independently, and applies the shipping rule using the original subtotal.
+The supplied starter applied a blanket discount to subtotal plus shipping. V1 calculates each discount on `subtotal`, validates each order independently, and applies the shipping rule using the original subtotal. The diagram also shows where v2 supplies its discount basis.
+
+```mermaid
+flowchart TD
+    input["Read orders from JSON file or stdin"] --> common{"Does the item pass common validation?"}
+    common -->|No| invalid["Return ID and INVALID_INPUT"]
+    common -->|Yes| version{"Which checkout version?"}
+    version -->|V1| subtotal["Use subtotal as the discount basis"]
+    version -->|V2| eligibleCheck{"Is eligible an integer from zero to subtotal?"}
+    eligibleCheck -->|No| invalid
+    eligibleCheck -->|Yes| eligible["Use eligible as the discount basis"]
+    subtotal --> auto["Calculate automatic discount"]
+    eligible --> auto
+    auto --> voucher["Calculate voucher within the combined cap"]
+    voucher --> shipping["Apply free shipping rule to original subtotal"]
+    shipping --> result["Calculate total and return pricing fields"]
+    invalid --> output["Collect results in input order"]
+    result --> output
+    output --> json["Write JSON result array"]
+```
 
 1. Validate `subtotal` and `shipping` as integers from 0 through 1,000,000,000 and require a Boolean `voucher`. An invalid order returns its ID and `INVALID_INPUT`. Other orders still run in input order.
 2. Calculate the automatic discount only if the basis is greater than ₫460,000. Use `min(basis * 11 // 100, 80000)` to round down and enforce the cap.
