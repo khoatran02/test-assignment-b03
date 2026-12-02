@@ -1,10 +1,12 @@
 # Test Assignment B03
 
-The order audit found **20 valid orders and ₫9,738,900 in revenue**. Customer **C02** had the highest revenue at **₫2,470,000**. The checkout programs implement both versions of the pricing rules using integer VND arithmetic.
+B03 covers three tasks. The order audit corrects the draft revenue report. Checkout v1 implements the original pricing rules, and checkout v2 adapts the same logic to discount only eligible products.
 
-## Run the audit and checkout
+The audit found **20 valid orders and ₫9,738,900 in revenue**. Customer C02 had the highest revenue at ₫2,470,000. All 12 automated tests passed.
 
-Run these commands from the repository root with Python 3.10 or newer. The programs and tests use the Python standard library.
+## Run the solution
+
+Run these commands from the repository root with Python 3.10 or newer. The scripts use the Python standard library.
 
 ```sh
 python3 audit_orders.py input/orders.csv
@@ -13,21 +15,28 @@ python3 v2.py < input/sample_v2.json
 python3 -m unittest discover -s tests -v
 ```
 
-The audit writes `clean.csv`, `excluded.csv`, and `summary.json` in the working directory. Pass a second argument to write them to a different directory, for example `python3 audit_orders.py input/orders.csv /tmp/b03-audit`. Both checkout versions accept a file path, read stdin when the path is omitted or is `-`, and write a JSON array to stdout.
+The audit writes [clean.csv](clean.csv), [excluded.csv](excluded.csv), and [summary.json](summary.json) to the current directory. Pass an output directory as the second argument to regenerate the files elsewhere. Both checkout scripts accept a JSON file path or read from stdin when the path is omitted or is `-`. They write one JSON result array to stdout.
 
-## Part 1 · Order reconciliation
+## Part 1 · Review and reconcile the order data
 
-The draft's count of 50 is the number of data rows. The draft summed 21,770,146 in raw amount units, including duplicate and non-completed rows, a negative amount, and mixed VND, USD, and EUR values. The missing amount has no numeric contribution and must be excluded. The audit reserves each ID when first encountered, even if its first row is itself excluded. It keeps the zero-amount VND order O030 and converts O006 from USD 23 to ₫558,900.
+### Problem and approach
 
-| Outcome | Rows |
-| --- | ---: |
-| Valid | 20 |
-| `DUPLICATE` | 5 |
-| `STATUS` | 22 |
-| `MISSING_AMOUNT` | 1 |
-| `NEGATIVE_AMOUNT` | 1 |
-| `CURRENCY` | 1 |
-| **Source data rows** | **50** |
+The [draft report](input/report.txt) counted 50 data rows and summed the `amount` column to 21,770,146. The count describes the raw export. The sum combines duplicate and non-completed orders, a negative amount, and values in multiple currencies. It therefore needs to be recalculated from the eligible rows in VND.
+
+[`audit_orders.py`](audit_orders.py) reads the CSV in source order, with the header on line 1. It remembers each order ID as soon as it appears, including IDs whose first row fails another check. For each row, the audit uses the first applicable outcome in this order.
+
+| Priority | Condition | Reason | Rows |
+| ---: | --- | --- | ---: |
+| 1 | An earlier row already used this order ID | `DUPLICATE` | 5 |
+| 2 | Status differs from `COMPLETED` | `STATUS` | 22 |
+| 3 | Amount is missing | `MISSING_AMOUNT` | 1 |
+| 4 | Amount is negative | `NEGATIVE_AMOUNT` | 1 |
+| 5 | Currency is outside VND and USD | `CURRENCY` | 1 |
+| — | Passes every check | Included | 20 |
+
+Each rejected row records its source line, order ID, and reason. Each accepted row records its order ID, customer ID, and revenue in VND. The audit keeps an amount of zero, multiplies accepted USD amounts by 24,300, and aggregates the accepted rows by customer. Every customer with an accepted order appears in the summary, including customers whose accepted revenue is zero.
+
+### Results and business interpretation
 
 | Customer | Revenue (VND) |
 | --- | ---: |
@@ -40,24 +49,119 @@ The draft's count of 50 is the number of data rows. The draft summed 21,770,146 
 | C07 | 1,618,900 |
 | **Total** | **9,738,900** |
 
-To reconcile the output, add the 19 accepted VND orders (₫9,180,000) and the one converted USD order (₫558,900). The result matches the sum of the seven customer totals. An independent SQLite calculation using each order's first source position verified the exclusion counts and customer totals. The tests also check that the excluded line numbers point to the corresponding source IDs and that the remaining source rows match the clean export.
+Profit requires net sales after applicable discounts, taxes, and refunds, along with cost of goods, fulfillment, payment fees, and other attributable costs. Promotion allocation also requires the budget objective, constraints, customer eligibility, and an estimate of incremental contribution after the incentive cost. A randomized holdout can measure that increment. The supplied data supports a revenue ranking, while the draft's proposal to give C02 the entire budget requires those additional inputs.
 
-Profit is undetermined with the supplied fields. Calculating profit requires net sales after applicable discounts, tax and refunds, along with cost of goods, fulfillment, payment fees, and other costs attributable to each order or customer. Allocating a promotion budget also requires a goal and budget constraints, customer eligibility, and an estimate of incremental contribution after incentive cost. A randomized holdout can measure that increment. C02's observed revenue alone cannot justify giving it the entire budget.
+### Validation
 
-## Parts 2 and 3 · Checkout
+1. **Reconcile row counts and source evidence.** The 20 accepted and 30 excluded rows account for all 50 data rows. The tests match each excluded line number and order ID back to the input and compare the remaining source IDs with the clean export.
+2. **Spot-check precedence and money conversion.** O030 contributes ₫0 on its first occurrence and is marked `DUPLICATE` at line 17. O012 is `MISSING_AMOUNT` at line 27, then `DUPLICATE` at line 40. O006 contributes USD 23 × 24,300 = ₫558,900 once. A separate test fixture makes multiple reasons apply to the same row and verifies the specified priority.
+3. **Cross-check totals independently.** A SQLite query over the original CSV assigns each order its occurrence number by source line, classifies rows in precedence order, and aggregates the accepted rows. It reproduces the five exclusion counts and all seven customer totals. The 19 accepted VND orders total ₫9,180,000, and the accepted USD order brings the total to ₫9,738,900.
+4. **Regenerate the deliverables.** An integration test runs the audit CLI in a temporary location and compares all three outputs byte for byte with the committed files.
 
-Version 1 uses `subtotal` as the discount basis. Version 2 requires `eligible` as an integer from zero through `subtotal` and uses it for the automatic discount threshold, voucher threshold, discount amounts, and the combined ceiling. Both versions use the original full `subtotal` for free shipping and the payable total.
+<details>
+<summary>Reproduce the independent SQLite check</summary>
 
-When the voucher qualifies, the program calculates the automatic discount first. It then awards the smaller of ₫74,000 and the remaining room under the 15% ceiling. For example, with `subtotal=990000`, `eligible=695000`, and `voucher=true`, v2 gives ₫76,450 automatically and ₫27,800 from the voucher. Shipping is free, and the total is ₫885,750.
+Run this from the repository root. It reads the supplied fixture directly and uses SQLite window functions over the original row positions. Its integer cast is appropriate for this fixture, whose populated amounts are plain integers.
 
-## Results and verification
+```sh
+python3 - <<'PY'
+import csv
+import sqlite3
 
-- [Clean orders](clean.csv), [excluded rows](excluded.csv), and [revenue summary](summary.json) were generated by the audit command.
-- The actual [v1 sample output](results/sample_v1_output.json) and [v2 sample output](results/sample_v2_output.json) both contain totals of ₫30,000, ₫30,000, and ₫30,001. These three inputs establish the basic JSON interface.
-- The [automated test run](results/test_run.txt) covers exact threshold boundaries, integer rounding, discount caps, invalid field types and ranges, and invalid orders within otherwise valid batches. The regression test compares the full v1 and v2 responses for 84 cases where `eligible == subtotal`.
+db = sqlite3.connect(':memory:')
+db.execute('CREATE TABLE orders (line, id, customer, status, amount, currency)')
+with open('input/orders.csv', encoding='utf-8', newline='') as source:
+    rows = csv.DictReader(source)
+    db.executemany('INSERT INTO orders VALUES (?, ?, ?, ?, ?, ?)', (
+        (line, row['order_id'], row['customer_id'], row['status'],
+         row['amount'], row['currency'])
+        for line, row in enumerate(rows, start=2)
+    ))
 
-## Assumptions and AI assistance
+query = '''
+WITH ranked AS (
+    SELECT *, ROW_NUMBER() OVER (PARTITION BY id ORDER BY line) AS occurrence
+    FROM orders
+), classified AS (
+    SELECT *, CASE
+        WHEN occurrence > 1 THEN 'DUPLICATE'
+        WHEN status <> 'COMPLETED' THEN 'STATUS'
+        WHEN TRIM(amount) = '' THEN 'MISSING_AMOUNT'
+        WHEN CAST(amount AS INTEGER) < 0 THEN 'NEGATIVE_AMOUNT'
+        WHEN currency NOT IN ('VND', 'USD') THEN 'CURRENCY'
+        ELSE 'VALID'
+    END AS outcome
+    FROM ranked
+)
+SELECT outcome,
+       CASE WHEN outcome = 'VALID' THEN customer END AS accepted_customer,
+       COUNT(*) AS row_count,
+       SUM(CASE WHEN outcome = 'VALID' THEN CAST(amount AS INTEGER) *
+           CASE currency WHEN 'USD' THEN 24300 ELSE 1 END END) AS revenue_vnd
+FROM classified
+GROUP BY outcome, accepted_customer
+ORDER BY outcome, accepted_customer
+'''
+for row in db.execute(query):
+    print(row)
+PY
+```
 
-- The supplied CSV uses one physical line per order, exact status and currency codes, and plain integer amounts. The audit trims surrounding whitespace from amounts. If an otherwise eligible row has a non-integer amount, the audit reports its line and exits because the assignment supplies no exclusion code for that case.
-- If a JSON batch repeats a string ID, the first occurrence reserves it and subsequent occurrences return `INVALID_INPUT`. An item without a string ID returns `id: null`. A malformed JSON document or non-array input causes a nonzero exit with a diagnostic on stderr.
-- ChatGPT helped interpret the rules, implement the audit and checkout, write the tests and documentation, and check the results. Verification included running both CLIs on the supplied samples, running the automated tests, and independently reconciling the order data in SQLite.
+</details>
+
+## Part 2 · Implement checkout v1
+
+### Problem and approach
+
+The supplied starter applied a blanket discount to subtotal plus shipping. V1 calculates each discount on `subtotal`, validates each order independently, and applies the shipping rule using the original subtotal.
+
+1. Validate `subtotal` and `shipping` as integers from 0 through 1,000,000,000 and require a Boolean `voucher`. An invalid order returns its ID and `INVALID_INPUT`. Other orders still run in input order.
+2. Calculate the automatic discount only if the basis is greater than ₫460,000. Use `min(basis * 11 // 100, 80000)` to round down and enforce the cap.
+3. If `voucher` is true and the basis is at least ₫695,000, calculate the 15% ceiling with `basis * 15 // 100`. Award the smaller of ₫74,000 and the difference between that ceiling and the automatic discount.
+4. Use zero shipping if the original subtotal is at least ₫990,000. Compute `total = subtotal - automatic_discount - voucher_discount + shipping` with the resulting shipping charge.
+
+### Validation
+
+The unit tests compare the calculated discount, shipping, and total with explicit expected values. Representative boundaries are shown below. The requested shipping fee is ₫30,000 in these cases.
+
+| Rule tested | Inputs | Expected result |
+| --- | --- | --- |
+| Strict automatic threshold and floor | Subtotals ₫460,000 and ₫460,001 | Automatic discount ₫0 and ₫50,600 |
+| Automatic discount cap | Subtotals ₫727,272, ₫727,273, and ₫727,274 | Automatic discount ₫79,999, ₫80,000, and ₫80,000 |
+| Inclusive voucher threshold | Subtotals ₫694,999 and ₫695,000, voucher on | Voucher discount ₫0 and ₫27,800 |
+| Voucher flag | Subtotal ₫695,000, voucher off | Voucher discount ₫0 |
+| Combined ceiling and maximum voucher | Subtotals ₫1,026,666 and ₫1,026,667, voucher on | Voucher discount ₫73,999 and ₫74,000 |
+| Inclusive free shipping threshold | Subtotals ₫989,999 and ₫990,000 | Shipping ₫30,000 and ₫0 |
+
+Validation tests cover missing fields, negative and oversized numbers, Boolean values in monetary fields, strings, nulls, and decimal numbers. CLI tests send valid and invalid orders in the same batch and check that every item produces a response in the original order. Both file input and stdin are exercised.
+
+## Part 3 · Adapt checkout to eligible products
+
+### What changed
+
+[`v1.py`](v1.py) and [`v2.py`](v2.py) use the same calculation in [`checkout.py`](checkout.py). V2 adds one required input, `eligible`, which must be an integer from zero through `subtotal`. It uses `eligible` for the automatic discount threshold and amount, the voucher threshold, and the combined ceiling. The full `subtotal` still determines free shipping and is the starting point for the payable total.
+
+For a subtotal of ₫990,000, a shipping fee of ₫30,000, and `voucher=true`, compare v1 with v2 when `eligible=695000`.
+
+| Calculation | V1 | V2 |
+| --- | ---: | ---: |
+| Discount basis | ₫990,000 | ₫695,000 |
+| Automatic discount | ₫80,000 | ₫76,450 |
+| Combined ceiling | ₫148,500 | ₫104,250 |
+| Voucher discount | ₫68,500 | ₫27,800 |
+| Shipping charged | ₫0 | ₫0 |
+| **Payable total** | **₫841,500** | **₫885,750** |
+
+### Validation
+
+- **Separate discount eligibility from shipping.** A subtotal of ₫990,000 with zero eligible spend gets no discounts and still gets free shipping. With eligible spend of ₫695,000, v2 applies both discounts and caps their sum at ₫104,250. Additional cases check the eligible thresholds, the maximum voucher amount, and shipping just below ₫990,000.
+- **Validate the new field.** Tests reject a missing `eligible`, a value above `subtotal`, negatives, Booleans, strings, nulls, and decimals. Boundary cases include `eligible=0` and `eligible=subtotal`.
+- **Check v1 compatibility.** The regression test compares the entire result from v1 and v2 with `eligible=subtotal` across 84 combinations of 14 subtotal values, three shipping fees, and both voucher states. All compared outputs match.
+
+## Recorded results and assumptions
+
+- The actual [v1 sample output](results/sample_v1_output.json) and [v2 sample output](results/sample_v2_output.json) both show payable totals of ₫30,000, ₫30,000, and ₫30,001. The supplied samples exercise the interface and zero subtotal. The automated tests exercise the discount boundaries and invalid orders.
+- The [automated test log](results/test_run.txt) records 12 passing tests. See the [test source](tests/test_assignment.py) for fixtures and expected outputs.
+- The supplied CSV uses one physical line per order and exact status and currency codes. The audit trims surrounding whitespace from amounts. An otherwise eligible row with a non-integer amount stops the audit with a line-specific diagnostic because the assignment specifies no exclusion code for that case.
+- For a repeated string ID in a checkout batch, the first occurrence reserves it and later occurrences return `INVALID_INPUT`. An item without a string ID returns `id: null`. A malformed JSON document or a non-array payload causes a nonzero exit and a diagnostic on stderr.
+- ChatGPT helped interpret the rules, implement the audit and checkout, write the tests and documentation, and verify the results with the supplied CLI samples, the automated suite, and the independent SQLite check.
