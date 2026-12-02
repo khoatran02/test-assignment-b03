@@ -1,4 +1,5 @@
 test_audit_cli_reproduces_committed_outputs (test_assignment.AuditTests.test_audit_cli_reproduces_committed_outputs) ... ok
+test_draft_report_total_bridges_to_corrected_revenue (test_assignment.AuditTests.test_draft_report_total_bridges_to_corrected_revenue) ... ok
 test_exclusion_priority_and_zero_revenue_customer (test_assignment.AuditTests.test_exclusion_priority_and_zero_revenue_customer) ... ok
 test_exported_csv_line_numbers_partition_the_source (test_assignment.AuditTests.test_exported_csv_line_numbers_partition_the_source) ... ok
 test_supplied_export_reconciles (test_assignment.AuditTests.test_supplied_export_reconciles) ... ok
@@ -12,6 +13,6 @@ test_v2_eligible_controls_discounts_subtotal_controls_shipping (test_assignment.
 test_v2_matches_v1_when_eligible_equals_subtotal (test_assignment.CheckoutTests.test_v2_matches_v1_when_eligible_equals_subtotal) ... ok
 
 ----------------------------------------------------------------------
-Ran 12 tests in 0.211s
+Ran 13 tests in 0.428s
 
 OK

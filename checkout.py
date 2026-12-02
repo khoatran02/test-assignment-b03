@@ -29,7 +29,8 @@ def price_order(order, *, use_eligible):
     shipping = order.get("shipping")
     voucher = order.get("voucher")
     if not isinstance(order_id, str):
-        return {"id": None, "error": "INVALID_INPUT"}
+        # Echo the caller's id back unchanged so the error can still be matched.
+        return {"id": order_id, "error": "INVALID_INPUT"}
 
     if (
         not is_bounded_int(subtotal, MAX_INPUT)

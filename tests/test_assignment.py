@@ -50,6 +50,30 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(by_order["O030"], 0)
         self.assertEqual(by_order["O006"], 558_900)
 
+    def test_draft_report_total_bridges_to_corrected_revenue(self):
+        with (ROOT / "input/orders.csv").open(newline="", encoding="utf-8") as stream:
+            rows = dict(enumerate(csv.DictReader(stream), start=2))
+
+        def raw(row):
+            return int(row["amount"] or 0)
+
+        self.assertEqual(len(rows), 50)
+        self.assertEqual(len({row["order_id"] for row in rows.values()}), 45)
+        self.assertEqual(sum(map(raw, rows.values())), 21_770_146)
+
+        _, excluded, summary = audit_orders(ROOT / "input/orders.csv")
+        removed = Counter()
+        for row in excluded:
+            removed[row["reason"]] += raw(rows[row["row"]])
+        self.assertEqual(removed, {"DUPLICATE": 1_020_023, "STATUS": 11_570_000,
+                                   "MISSING_AMOUNT": 0, "NEGATIVE_AMOUNT": -100, "CURRENCY": 200})
+        excluded_lines = {row["row"] for row in excluded}
+        usd = sum(raw(row) for line, row in rows.items()
+                  if line not in excluded_lines and row["currency"] == "USD")
+        self.assertEqual(usd, 23)
+        bridged = 21_770_146 - sum(removed.values()) - usd + usd * 24_300
+        self.assertEqual(bridged, summary["revenue_vnd"])
+
     def test_exclusion_priority_and_zero_revenue_customer(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "orders.csv"
@@ -191,7 +215,7 @@ class CheckoutTests(unittest.TestCase):
         expected = [
             dict(id="A", automatic_discount=50_600, voucher_discount=0, shipping=7, total=409_408),
             {"id": "B", "error": "INVALID_INPUT"}, {"id": "A", "error": "INVALID_INPUT"},
-            {"id": None, "error": "INVALID_INPUT"}, {"id": None, "error": "INVALID_INPUT"},
+            {"id": None, "error": "INVALID_INPUT"}, {"id": 12, "error": "INVALID_INPUT"},
             dict(id="C", automatic_discount=0, voucher_discount=0, shipping=7, total=7),
         ]
         for script in ("v1.py", "v2.py"):

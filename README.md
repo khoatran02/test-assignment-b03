@@ -2,7 +2,7 @@
 
 B03 covers three tasks. The order audit corrects the draft revenue report. Checkout v1 implements the original pricing rules, and checkout v2 adapts the same logic to discount only eligible products.
 
-The audit found **20 valid orders and ₫9,738,900 in revenue**. Customer C02 had the highest revenue at ₫2,470,000. All 12 automated tests passed.
+The audit found **20 valid orders and ₫9,738,900 in revenue**. Customer C02 had the highest revenue at ₫2,470,000. All 13 automated tests passed.
 
 ## Run the solution
 
@@ -50,6 +50,26 @@ flowchart TD
 | — | Passes every check | Included | 20 |
 
 Each rejected row records its source line, order ID, and reason. Each accepted row records its order ID, customer ID, and revenue in VND. The audit keeps an amount of zero, multiplies accepted USD amounts by 24,300, and aggregates the accepted rows by customer. Every customer with an accepted order appears in the summary, including customers whose accepted revenue is zero.
+
+### What the draft report got wrong
+
+1. **It counts rows, not orders.** The 50 data rows hold 45 distinct order IDs, and only 20 of those are valid completed orders.
+2. **Its revenue sums rows that do not belong together.** The bridge below takes the draft figure to the corrected revenue. Every amount is the raw `amount` value the draft added.
+
+| Step | VND |
+| --- | ---: |
+| Draft: raw sum of the `amount` column | 21,770,146 |
+| Remove the 5 duplicate rows | −1,020,023 |
+| Remove the 22 rows whose status is not `COMPLETED` | −11,570,000 |
+| Remove the missing amount (O012, line 27) | 0 |
+| Remove the negative amount (O018, line 22) | +100 |
+| Remove the unsupported EUR amount (O024, 200 EUR added as ₫200) | −200 |
+| Convert USD 23 (O006, added as ₫23) at 24,300 | −23 + 558,900 |
+| **Corrected revenue** | **9,738,900** |
+
+3. **Its conclusion does not follow from the data.** The export contains revenue only, with no cost, margin, discount or return data, so it cannot show which customer is most profitable. Even a correct profit ranking would not justify giving the whole promotion budget to one customer. That decision needs evidence that the incentive changes the customer's behaviour, and it concentrates the budget's risk on a single account.
+
+C02 ranks first under both methods, but its corrected revenue is ₫2,470,000, not the ₫3,880,000 that a raw sum credits to it. A test reproduces this bridge from the source CSV.
 
 ### Results and business interpretation
 
@@ -195,7 +215,8 @@ For a subtotal of ₫990,000, a shipping fee of ₫30,000, and `voucher=true`, c
 ## Recorded results and assumptions
 
 - The actual [v1 sample output](results/sample_v1_output.json) and [v2 sample output](results/sample_v2_output.json) both show payable totals of ₫30,000, ₫30,000, and ₫30,001. The supplied samples exercise the interface and zero subtotal. The automated tests exercise the discount boundaries and invalid orders.
-- The [automated test log](results/test_run.txt) records 12 passing tests. See the [test source](tests/test_assignment.py) for fixtures and expected outputs.
+- The [automated test log](results/test_run.txt) records 13 passing tests. See the [test source](tests/test_assignment.py) for fixtures and expected outputs.
 - The supplied CSV uses one physical line per order and exact status and currency codes. The audit trims surrounding whitespace from amounts. An otherwise eligible row with a non-integer amount stops the audit with a line-specific diagnostic because the assignment specifies no exclusion code for that case.
-- For a repeated string ID in a checkout batch, the first occurrence reserves it and later occurrences return `INVALID_INPUT`. An item without a string ID returns `id: null`. A malformed JSON document or a non-array payload causes a nonzero exit and a diagnostic on stderr.
+- For a repeated string ID in a checkout batch, the first occurrence reserves it and later occurrences return `INVALID_INPUT`. An item whose `id` is not a string returns `INVALID_INPUT` with that `id` value echoed back unchanged; the `id` is `null` when it is missing or when the item is not a JSON object. A malformed JSON document or a non-array payload causes a nonzero exit and a diagnostic on stderr.
 - ChatGPT helped interpret the rules, implement the audit and checkout, write the tests and documentation, and verify the results with the supplied CLI samples, the automated suite, and the independent SQLite check.
+- Claude Code reviewed the finished solution against the brief. It recomputed Part 1 independently and compared v1 and v2 with a separate Decimal-based reference on 200,000 random and boundary orders each, with no differences. It then added the draft-report bridge, echoed non-string IDs back in errors, and added the matching test.
